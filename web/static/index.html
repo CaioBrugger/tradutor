@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tradutor de Documentos</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px;
+    }
+
+    .card {
+      background: #1a1d2e;
+      border: 1px solid #2d3148;
+      border-radius: 16px;
+      padding: 32px;
+      width: 100%;
+      max-width: 680px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: #a78bfa;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      font-size: 0.85rem;
+      color: #64748b;
+      margin-bottom: 28px;
+    }
+
+    /* File picker */
+    .file-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .file-display {
+      flex: 1;
+      background: #0f1117;
+      border: 1px solid #2d3148;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.85rem;
+      color: #94a3b8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .file-display.selected {
+      color: #e2e8f0;
+      border-color: #6d28d9;
+    }
+
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn-pick {
+      background: #2d3148;
+      color: #a78bfa;
+      white-space: nowrap;
+    }
+    .btn-pick:hover { background: #374168; }
+
+    .btn-start {
+      width: 100%;
+      background: #6d28d9;
+      color: #fff;
+      padding: 12px;
+      font-size: 0.95rem;
+      margin-bottom: 28px;
+    }
+    .btn-start:hover { background: #7c3aed; }
+    .btn-start:disabled { background: #2d3148; color: #475569; cursor: not-allowed; }
+
+    .btn-stop {
+      width: 100%;
+      background: #7f1d1d;
+      color: #fca5a5;
+      padding: 10px;
+      font-size: 0.85rem;
+      margin-bottom: 28px;
+    }
+    .btn-stop:hover { background: #991b1b; }
+
+    /* Status badge */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 20px;
+      margin-bottom: 16px;
+    }
+    .dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+    }
+    .status-idle    { background: #1e293b; color: #64748b; }
+    .status-idle .dot { background: #475569; }
+    .status-running { background: #1e3a5f; color: #60a5fa; }
+    .status-running .dot { background: #3b82f6; animation: pulse 1.2s infinite; }
+    .status-done    { background: #14532d; color: #4ade80; }
+    .status-done .dot { background: #22c55e; }
+    .status-error   { background: #450a0a; color: #f87171; }
+    .status-error .dot { background: #ef4444; }
+    .status-stopped { background: #431407; color: #fb923c; }
+    .status-stopped .dot { background: #f97316; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; } 50% { opacity: 0.3; }
+    }
+
+    /* Batch info */
+    .batch-info {
+      background: #0f1117;
+      border: 1px solid #2d3148;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
+    .batch-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .batch-title {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #a78bfa;
+    }
+    .batch-counter {
+      font-size: 0.8rem;
+      color: #64748b;
+    }
+    .batch-progress-wrap {
+      background: #1a1d2e;
+      border-radius: 6px;
+      height: 6px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+    .batch-progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #22c55e, #4ade80);
+      border-radius: 6px;
+      transition: width 0.5s ease;
+      width: 0%;
+    }
+    .batch-file-list {
+      max-height: 100px;
+      overflow-y: auto;
+      font-size: 0.75rem;
+      line-height: 1.8;
+    }
+    .batch-file {
+      color: #475569;
+      padding: 0 4px;
+      border-radius: 3px;
+    }
+    .batch-file.done { color: #4ade80; }
+    .batch-file.active { color: #60a5fa; font-weight: 600; }
+    .batch-file.pending { color: #475569; }
+
+    /* File info */
+    .file-info {
+      font-size: 0.85rem;
+      color: #94a3b8;
+      margin-bottom: 16px;
+    }
+    .file-info strong { color: #e2e8f0; }
+
+    /* Progress bar */
+    .progress-wrap {
+      background: #0f1117;
+      border-radius: 8px;
+      height: 10px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #6d28d9, #a78bfa);
+      border-radius: 8px;
+      transition: width 0.5s ease;
+      width: 0%;
+    }
+
+    .progress-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: #64748b;
+      margin-bottom: 16px;
+    }
+
+    /* Stats */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+    .stat-box {
+      background: #0f1117;
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
+    }
+    .stat-value {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: #a78bfa;
+    }
+    .stat-label {
+      font-size: 0.72rem;
+      color: #64748b;
+      margin-top: 2px;
+    }
+
+    /* Log */
+    .log-title {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #475569;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 8px;
+    }
+    .log-box {
+      background: #0a0c14;
+      border: 1px solid #1e2235;
+      border-radius: 8px;
+      padding: 12px;
+      height: 200px;
+      overflow-y: auto;
+      font-family: 'Cascadia Code', 'Fira Code', monospace;
+      font-size: 0.77rem;
+      line-height: 1.6;
+    }
+    .log-entry { color: #64748b; }
+    .log-entry .time { color: #374168; margin-right: 6px; }
+    .log-entry.warn .msg { color: #fbbf24; }
+    .log-entry.error .msg { color: #f87171; }
+    .log-entry.info .msg { color: #94a3b8; }
+
+    /* Done message */
+    .done-msg {
+      text-align: center;
+      padding: 16px;
+      background: #14532d22;
+      border: 1px solid #166534;
+      border-radius: 8px;
+      color: #4ade80;
+      font-weight: 600;
+      margin-top: 16px;
+    }
+    .error-msg {
+      text-align: center;
+      padding: 16px;
+      background: #450a0a22;
+      border: 1px solid #7f1d1d;
+      border-radius: 8px;
+      color: #f87171;
+      margin-top: 16px;
+      font-size: 0.85rem;
+    }
+
+    #progress-section { display: none; }
+    #batch-section { display: none; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h1>Tradutor de Documentos</h1>
+  <p class="subtitle">Tradução automática de .docx com preservação de formatação</p>
+
+  <!-- File picker -->
+  <div class="file-row">
+    <div class="file-display" id="file-display">Nenhum arquivo selecionado</div>
+    <button class="btn-pick" id="btn-pick" onclick="pickFile()">Arquivo</button>
+    <button class="btn-pick" id="btn-folder" onclick="pickFolder()">Pasta</button>
+  </div>
+
+  <button class="btn-start" id="btn-start" onclick="startTranslation()" disabled>
+    Iniciar Tradução
+  </button>
+
+  <!-- Progress section -->
+  <div id="progress-section">
+
+    <div id="status-badge" class="status-badge status-idle">
+      <div class="dot"></div>
+      <span id="status-text">Aguardando</span>
+    </div>
+
+    <!-- Batch info -->
+    <div id="batch-section" class="batch-info">
+      <div class="batch-header">
+        <span class="batch-title">Lote de arquivos</span>
+        <span class="batch-counter" id="batch-counter">0 / 0</span>
+      </div>
+      <div class="batch-progress-wrap">
+        <div class="batch-progress-bar" id="batch-progress-bar"></div>
+      </div>
+      <div class="batch-file-list" id="batch-file-list"></div>
+    </div>
+
+    <div class="file-info" id="file-info"></div>
+
+    <div class="progress-wrap">
+      <div class="progress-bar" id="progress-bar"></div>
+    </div>
+
+    <div class="progress-labels">
+      <span id="para-count">0 / 0 parágrafos</span>
+      <span id="pct-label">0%</span>
+    </div>
+
+    <div class="stats">
+      <div class="stat-box">
+        <div class="stat-value" id="stat-translated">0</div>
+        <div class="stat-label">Traduzidos</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-value" id="stat-skipped">0</div>
+        <div class="stat-label">Ignorados</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-value" id="stat-eta">—</div>
+        <div class="stat-label">Tempo restante</div>
+      </div>
+    </div>
+
+    <button class="btn-stop" id="btn-stop" onclick="stopTranslation()">
+      Pausar / Parar
+    </button>
+
+    <div class="log-title">Log</div>
+    <div class="log-box" id="log-box"></div>
+
+    <div id="done-msg" class="done-msg" style="display:none">
+      ✓ Tradução concluída com sucesso!
+    </div>
+    <div id="error-msg" class="error-msg" style="display:none"></div>
+
+  </div>
+</div>
+
+<script>
+  let selectedFilePath = "";
+  let selectedFilePaths = [];
+  let isBatch = false;
+  let pollingInterval = null;
+  let lastLogCount = 0;
+
+  // ── File picker ──────────────────────────────────────────────────────────────
+  async function pickFile() {
+    document.getElementById("btn-pick").textContent = "...";
+    try {
+      const res = await fetch("/pick-file", { method: "POST" });
+      const data = await res.json();
+      if (data.path) {
+        selectedFilePath = data.path;
+        selectedFilePaths = [];
+        isBatch = false;
+        const name = data.path.split(/[\\/]/).pop();
+        const display = document.getElementById("file-display");
+        display.textContent = name;
+        display.classList.add("selected");
+        document.getElementById("btn-start").disabled = false;
+      }
+    } catch (e) {
+      alert("Erro ao abrir seletor de arquivo.");
+    }
+    document.getElementById("btn-pick").textContent = "Arquivo";
+  }
+
+  async function pickFolder() {
+    document.getElementById("btn-folder").textContent = "...";
+    try {
+      const res = await fetch("/pick-folder", { method: "POST" });
+      const data = await res.json();
+      if (data.files && data.files.length > 0) {
+        selectedFilePaths = data.files;
+        selectedFilePath = "";
+        isBatch = true;
+        const display = document.getElementById("file-display");
+        display.textContent = `${data.names.length} arquivos em ${data.folder.split(/[\\/]/).pop()}`;
+        display.classList.add("selected");
+        document.getElementById("btn-start").disabled = false;
+        document.getElementById("btn-start").textContent =
+          `Iniciar Tradução (${data.names.length} arquivos)`;
+      } else if (data.folder) {
+        alert("Nenhum arquivo .docx encontrado na pasta.");
+      }
+    } catch (e) {
+      alert("Erro ao abrir seletor de pasta.");
+    }
+    document.getElementById("btn-folder").textContent = "Pasta";
+  }
+
+  // ── Start ────────────────────────────────────────────────────────────────────
+  async function startTranslation() {
+    if (!selectedFilePath && selectedFilePaths.length === 0) return;
+
+    document.getElementById("btn-start").disabled = true;
+    document.getElementById("btn-pick").disabled = true;
+    document.getElementById("btn-folder").disabled = true;
+    document.getElementById("progress-section").style.display = "block";
+    document.getElementById("done-msg").style.display = "none";
+    document.getElementById("error-msg").style.display = "none";
+    document.getElementById("log-box").innerHTML = "";
+    document.getElementById("btn-stop").style.display = "";
+    lastLogCount = 0;
+
+    try {
+      let res;
+      if (isBatch) {
+        res = await fetch("/start-batch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ file_paths: selectedFilePaths }),
+        });
+      } else {
+        res = await fetch("/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ file_path: selectedFilePath }),
+        });
+      }
+      const data = await res.json();
+      if (data.error) {
+        showError(data.error);
+        resetButtons();
+        return;
+      }
+      startPolling();
+    } catch (e) {
+      showError("Erro ao iniciar tradução: " + e.message);
+      resetButtons();
+    }
+  }
+
+  // ── Stop ─────────────────────────────────────────────────────────────────────
+  async function stopTranslation() {
+    await fetch("/stop", { method: "POST" });
+  }
+
+  // ── Polling ──────────────────────────────────────────────────────────────────
+  function startPolling() {
+    if (pollingInterval) clearInterval(pollingInterval);
+    pollingInterval = setInterval(fetchStatus, 2000);
+    fetchStatus();
+  }
+
+  async function fetchStatus() {
+    try {
+      const res = await fetch("/status");
+      const s = await res.json();
+      updateUI(s);
+      // Só para o polling quando o lote INTEIRO terminar
+      const batchDone = s.batch_total > 1 ? s.batch_index >= s.batch_total : true;
+      if ((s.status === "done" && batchDone) || s.status === "error" || s.status === "stopped") {
+        clearInterval(pollingInterval);
+        pollingInterval = null;
+        resetButtons();
+      }
+    } catch (e) { /* ignora erros de rede temporários */ }
+  }
+
+  // ── UI update ────────────────────────────────────────────────────────────────
+  function updateUI(s) {
+    // Badge
+    const badge = document.getElementById("status-badge");
+    const statusText = document.getElementById("status-text");
+    badge.className = "status-badge status-" + s.status;
+    const labels = {
+      idle: "Aguardando", running: "Traduzindo...",
+      done: "Concluído", error: "Erro", stopped: "Pausado"
+    };
+    statusText.textContent = labels[s.status] || s.status;
+
+    // Batch section
+    if (s.batch_total > 1) {
+      document.getElementById("batch-section").style.display = "block";
+      document.getElementById("batch-counter").textContent =
+        `${s.batch_index} / ${s.batch_total}`;
+      const batchPct = s.batch_total > 0 ? Math.round(((s.batch_index - 1) / s.batch_total) * 100 + (s.progress || 0) / s.batch_total) : 0;
+      document.getElementById("batch-progress-bar").style.width = batchPct + "%";
+
+      // File list
+      const listEl = document.getElementById("batch-file-list");
+      if (s.batch_files && listEl.children.length !== s.batch_files.length) {
+        listEl.innerHTML = "";
+        s.batch_files.forEach((name, i) => {
+          const div = document.createElement("div");
+          div.className = "batch-file pending";
+          div.id = "bf-" + i;
+          div.textContent = (i + 1) + ". " + name;
+          listEl.appendChild(div);
+        });
+      }
+      // Update file statuses
+      if (s.batch_files) {
+        s.batch_files.forEach((name, i) => {
+          const el = document.getElementById("bf-" + i);
+          if (!el) return;
+          if (i < s.batch_index - 1) {
+            el.className = "batch-file done";
+            el.textContent = "✓ " + (i + 1) + ". " + name;
+          } else if (i === s.batch_index - 1) {
+            el.className = "batch-file active";
+            el.textContent = "▶ " + (i + 1) + ". " + name;
+          } else {
+            el.className = "batch-file pending";
+            el.textContent = (i + 1) + ". " + name;
+          }
+        });
+      }
+    } else {
+      document.getElementById("batch-section").style.display = "none";
+    }
+
+    // File
+    if (s.file) {
+      document.getElementById("file-info").innerHTML =
+        `Arquivo: <strong>${escHtml(s.file)}</strong>`;
+    }
+
+    // Progress bar
+    const pct = s.progress || 0;
+    document.getElementById("progress-bar").style.width = pct + "%";
+    document.getElementById("pct-label").textContent = pct + "%";
+    document.getElementById("para-count").textContent =
+      `${(s.current || 0).toLocaleString()} / ${(s.total || 0).toLocaleString()} parágrafos`;
+
+    // Stats
+    document.getElementById("stat-translated").textContent =
+      (s.translated || 0).toLocaleString();
+    document.getElementById("stat-skipped").textContent =
+      (s.skipped || 0).toLocaleString();
+    document.getElementById("stat-eta").textContent = formatETA(s.eta_seconds);
+
+    // Log (apenas novas entradas)
+    const log = s.log || [];
+    const logBox = document.getElementById("log-box");
+    if (log.length > lastLogCount) {
+      for (let i = lastLogCount; i < log.length; i++) {
+        const e = log[i];
+        const div = document.createElement("div");
+        div.className = "log-entry " + (e.level || "info");
+        div.innerHTML = `<span class="time">[${e.time}]</span><span class="msg">${escHtml(e.msg)}</span>`;
+        logBox.appendChild(div);
+      }
+      logBox.scrollTop = logBox.scrollHeight;
+      lastLogCount = log.length;
+    }
+
+    // Done / error messages
+    if (s.status === "done") {
+      if (s.batch_total > 1) {
+        document.getElementById("done-msg").textContent =
+          `✓ Lote concluído! ${s.batch_total} arquivos traduzidos.`;
+      } else {
+        document.getElementById("done-msg").textContent = "✓ Tradução concluída com sucesso!";
+      }
+      document.getElementById("done-msg").style.display = "block";
+      document.getElementById("btn-stop").style.display = "none";
+    }
+    if (s.status === "error") {
+      showError(s.error || "Erro desconhecido.");
+    }
+  }
+
+  function formatETA(seconds) {
+    if (!seconds || seconds <= 0) return "—";
+    if (seconds < 60) return `${seconds}s`;
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    if (m < 60) return `${m}m ${s}s`;
+    const h = Math.floor(m / 60);
+    return `${h}h ${m % 60}m`;
+  }
+
+  function showError(msg) {
+    const el = document.getElementById("error-msg");
+    el.textContent = "Erro: " + msg;
+    el.style.display = "block";
+  }
+
+  function resetButtons() {
+    document.getElementById("btn-start").disabled = false;
+    document.getElementById("btn-start").textContent = "Iniciar Tradução";
+    document.getElementById("btn-pick").disabled = false;
+    document.getElementById("btn-folder").disabled = false;
+  }
+
+  function escHtml(str) {
+    return str.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  }
+</script>
+</body>
+</html>

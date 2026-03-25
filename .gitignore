@@ -1,0 +1,7 @@
+.env
+*.docx
+logs/
+__pycache__/
+*.py[cod]
+*.progress.json
+.claude/

@@ -1,0 +1,6 @@
+python-docx
+lingua-language-detector
+requests
+flask
+flask-cors
+python-dotenv
